@@ -57,65 +57,73 @@ A clínica inicia com especialistas de **Cardiologia**, **Clínica Médica**, **
 ## Instalação e Configuração
 
 1. Certifique-se de ter **Python 3.11 ou superior** instalado.
-2. Crie e ative o ambiente virtual:
+2. Crie e ative o ambiente virtual no PowerShell:
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 ```
 
 *(No Linux/macOS, use `source .venv/bin/activate`.)*
 
 3. Instale as dependências:
 
-```bash
-pip install -r requirements.txt
+```powershell
+python -m pip install -r requirements.txt
 ```
 
-4. Crie o arquivo `.env` a partir do `.env.example` e informe sua chave da API do Google Gemini:
+4. Crie um arquivo chamado `.env` na pasta raiz do projeto e informe sua chave da API do Google Gemini:
 
 ```env
 GOOGLE_API_KEY=sua_chave_api_gemini_aqui
 ADK_MODEL=gemini-2.5-flash
 ```
 
+Substitua `sua_chave_api_gemini_aqui` pela sua chave. Não compartilhe esse arquivo nem publique a chave.
+
 ---
 
 ## Como Executar
 
-### 1. Pelo Terminal
+Execute os comandos a partir da pasta raiz do projeto. Escolha **uma** das opções abaixo.
 
-```bash
-python main.py
+### Opção 1: Chat no terminal (CLI)
+
+No PowerShell, sem precisar ativar o ambiente virtual:
+
+```powershell
+.\.venv\Scripts\python.exe main.py
 ```
 
-Se quiser acompanhar nos bastidores quais ferramentas estão sendo chamadas e quando acontece a troca entre os agentes, execute com `--detalhes`:
+Para ver as chamadas das ferramentas e as trocas entre os agentes:
 
-```bash
-python main.py --detalhes
+```powershell
+.\.venv\Scripts\python.exe main.py --detalhes
 ```
 
-Para restaurar a agenda para os dados iniciais antes de começar, use `--reiniciar-agenda`:
+Para restaurar a agenda inicial antes de iniciar:
 
-```bash
-python main.py --reiniciar-agenda
+```powershell
+.\.venv\Scripts\python.exe main.py --reiniciar-agenda
 ```
 
-Durante a conversa no terminal, você pode usar:
+Quando aparecer `Você:`, digite sua mensagem. Comandos disponíveis durante a conversa:
 - `sair`: encerra o atendimento.
 - `/estado`: mostra os dados do paciente salvos na memória da sessão atual.
 - `/nova`: inicia uma nova conversa com memória limpa.
 - `/reiniciar-agenda`: restaura os horários e agendamentos para o estado inicial de `data/clinic_seed.json`.
 
-### 2. Pela Interface Web do ADK
+### Opção 2: Chat no navegador (ADK Web)
 
-Na pasta raiz do projeto, execute:
+No PowerShell, inicie o servidor:
 
-```bash
-adk web
+```powershell
+.\.venv\Scripts\adk.exe web
 ```
 
-Abra o endereço exibido no terminal (normalmente `http://127.0.0.1:8000`) e selecione **`clinica_saude`** para conversar pela interface gráfica e acompanhar os eventos da sessão.
+Abra no navegador o endereço mostrado no terminal (normalmente `http://127.0.0.1:8000`) e selecione **`clinica_saude`**. Mantenha o terminal aberto enquanto usa a interface; para parar o servidor, pressione `Ctrl+C`.
+
+> **Alternativa:** se você já ativou o ambiente virtual com `.\.venv\Scripts\Activate.ps1`, pode usar os comandos curtos `python main.py` ou `adk web` no lugar dos caminhos completos acima.
 
 ---
 
