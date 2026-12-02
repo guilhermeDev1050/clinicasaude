@@ -60,22 +60,34 @@ async def _enviar_mensagem(
         role="user",
         parts=[types.Part.from_text(text=mensagem_usuario)],
     )
-    async for evento in runner.run_async(
-        user_id=id_usuario,
-        session_id=id_sessao,
-        new_message=conteudo,
-    ):
-        rotulo = _rotulo_agente(evento.author)
-        if mostrar_detalhes:
-            for chamada in evento.get_function_calls():
-                print(f"  [detalhes][{rotulo}] -> chamando {chamada.name}({chamada.args})")
-            for resposta in evento.get_function_responses():
-                print(f"  [detalhes][{rotulo}] <- retorno de {resposta.name}: {resposta.response}")
+    try:
+        async for evento in runner.run_async(
+            user_id=id_usuario,
+            session_id=id_sessao,
+            new_message=conteudo,
+        ):
+            rotulo = _rotulo_agente(evento.author)
+            erro_evento = getattr(evento, "error_message", None)
+            if erro_evento:
+                codigo = getattr(evento, "error_code", "API")
+                print(f"\n[Aviso do modelo ({codigo})]: {erro_evento}\n")
+                continue
 
-        if evento.is_final_response():
-            texto = _extrair_texto(evento.content)
-            if texto:
-                print(f"\n{rotulo}: {texto}\n")
+            if mostrar_detalhes:
+                for chamada in evento.get_function_calls():
+                    print(f"  [detalhes][{rotulo}] -> chamando {chamada.name}({chamada.args})")
+                for resposta in evento.get_function_responses():
+                    print(f"  [detalhes][{rotulo}] <- retorno de {resposta.name}: {resposta.response}")
+
+            if evento.is_final_response():
+                texto = _extrair_texto(evento.content)
+                if texto:
+                    print(f"\n{rotulo}: {texto}\n")
+    except Exception as erro:
+        print(
+            f"\n[Aviso] Não foi possível concluir a resposta do modelo no momento: {erro}\n"
+            "Dica: se for instabilidade temporária ou limite de cota da API, tente novamente em alguns segundos.\n"
+        )
 
 
 async def executar_atendimento(mostrar_detalhes: bool = False) -> None:
@@ -170,7 +182,15 @@ def main() -> None:
         action="store_true",
         help="Mostra as chamadas de ferramentas e trocas entre os agentes.",
     )
+    parser.add_argument(
+        "--reiniciar-agenda",
+        action="store_true",
+        help="Restaura os horários e agendamentos iniciais antes de iniciar o atendimento.",
+    )
     args = parser.parse_args()
+    if args.reiniciar_agenda:
+        get_store().reset()
+        print("[Sistema] Agenda restaurada para os horários iniciais da clínica.")
     asyncio.run(executar_atendimento(mostrar_detalhes=args.mostrar_detalhes))
 
 

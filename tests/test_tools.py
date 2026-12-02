@@ -33,9 +33,21 @@ def test_consultar_especialistas_normaliza_acentos_e_apelidos():
     assert resultado[0]["especialidade"] == "Clínica Médica"
 
 
-def test_consultar_especialistas_sem_cobertura_retorna_lista_vazia():
-    resultado = tools.consultar_especialistas("Dermatologia", "Amil")
-    assert resultado == []
+def test_consultar_especialistas_sem_cobertura_e_todos_convenios():
+    assert tools.consultar_especialistas("Dermatologia", "Amil") == []
+    todos_cardio = tools.consultar_especialistas("Cardiologia", "todos")
+    assert len(todos_cardio) == 2
+
+
+def test_agendar_medico_inexistente_retorna_lista_do_corpo_clinico():
+    resposta = tools.agendar_consulta(
+        paciente="Mariana Souza",
+        medico="Dr. Inexistente",
+        data_hora="2026-12-02 10:00",
+        convenio="Unimed",
+    )
+    assert resposta["sucesso"] is False
+    assert "Dra. Helena Vasconcelos" in resposta["medicos_disponiveis"]
 
 
 def test_agendar_consulta_com_sucesso_remove_horario_e_gera_protocolo():

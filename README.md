@@ -36,6 +36,24 @@ Em vez de um único agente fazendo tudo, a solução coordena **dois agentes esp
 
 ---
 
+## Ferramentas Registradas no ADK
+
+| Ferramenta | Assinatura | Função |
+| :--- | :--- | :--- |
+| **Consultar Especialistas** | `consultar_especialistas(especialidade, convenio) -> list` | Lista médicos da especialidade que aceitam o convênio (ou `"Particular"`, ou `"todos"`) e seus horários livres. |
+| **Agendar Consulta** | `agendar_consulta(paciente, medico, data_hora, convenio) -> dict` | Valida o horário, grava a consulta e gera o protocolo (`CSI-2026-XXXX`). Se o horário estiver ocupado, devolve `proximo_horario_disponivel` do mesmo médico. |
+| **Cancelar Consulta** | `cancelar_consulta(protocolo) -> bool` | Localiza a consulta pelo protocolo, cancela o registro e libera o horário novamente na agenda. |
+| **Apoio e Memória** | `registrar_dados_paciente`, `consultar_agendamento`, `listar_especialidades_e_convenios` | Mantêm o contexto do paciente na sessão e facilitam remarcações e consultas de cobertura. |
+
+### Dados Iniciais de Teste (`data/clinic_seed.json`)
+
+A clínica inicia com especialistas de **Cardiologia**, **Clínica Médica**, **Dermatologia**, **Ortopedia**, **Pediatria**, **Neurologia** e **Gastroenterologia**, além de dois agendamentos pré-cadastrados para facilitar testes de conflito e cancelamento:
+
+- **`CSI-2026-0001`**: João Silva | Dra. Helena Vasconcelos (Cardiologia) | `2026-12-02 08:30` | Unimed *(horário ocupado inicialmente)*
+- **`CSI-2026-0002`**: Maria Oliveira | Dr. Marcos Tavares (Clínica Médica) | `2026-12-02 10:00` | Amil *(horário ocupado inicialmente)*
+
+---
+
 ## Instalação e Configuração
 
 1. Certifique-se de ter **Python 3.11 ou superior** instalado.
@@ -75,6 +93,12 @@ Se quiser acompanhar nos bastidores quais ferramentas estão sendo chamadas e qu
 
 ```bash
 python main.py --detalhes
+```
+
+Para restaurar a agenda para os dados iniciais antes de começar, use `--reiniciar-agenda`:
+
+```bash
+python main.py --reiniciar-agenda
 ```
 
 Durante a conversa no terminal, você pode usar:

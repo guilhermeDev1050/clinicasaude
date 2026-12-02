@@ -59,6 +59,7 @@ def consultar_especialistas(especialidade: str, convenio: str) -> list:
     Args:
         especialidade: Especialidade médica desejada (ex: 'Cardiologia', 'Clínica Médica').
         convenio: Nome do convênio médico (ex: 'Unimed', 'Bradesco Saúde') ou 'Particular'.
+            Use 'todos' para listar todos os especialistas da área e os convênios aceitos.
 
     Returns:
         Lista de dicionários contendo médico, CRM, especialidade, convênios aceitos

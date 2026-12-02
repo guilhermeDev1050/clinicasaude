@@ -129,12 +129,14 @@ class ClinicStore:
     ) -> list[dict[str, Any]]:
         """Retorna especialistas da área informada que aceitam o convênio e possuem agenda."""
         target_spec = _canonical_specialty(especialidade)
+        conv_norm = _normalize(convenio)
+        listar_todos_convenios = conv_norm in {"", "todos", "qualquer"}
         with self._lock:
             resultado: list[dict[str, Any]] = []
             for doc in self._data["especialistas"]:
                 if _canonical_specialty(doc["especialidade"]) != target_spec:
                     continue
-                if self._match_insurance(doc, convenio) is None:
+                if not listar_todos_convenios and self._match_insurance(doc, convenio) is None:
                     continue
                 horarios = sorted(doc["horarios_disponiveis"])
                 resultado.append(
@@ -167,6 +169,7 @@ class ClinicStore:
                 return {
                     "sucesso": False,
                     "erro": f"Médico '{medico}' não encontrado no corpo clínico.",
+                    "medicos_disponiveis": [d["medico"] for d in self._data["especialistas"]],
                     "proximo_horario_disponivel": None,
                 }
 

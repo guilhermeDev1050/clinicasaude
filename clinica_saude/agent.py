@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from google.adk.agents import LlmAgent
+from google.adk.models.google_llm import Gemini
+from google.genai import types
 
 from .prompts import AGENDA_INSTRUCTION, TRIAGEM_INSTRUCTION
 from .tools import (
@@ -17,13 +20,24 @@ from .tools import (
     registrar_dados_paciente,
 )
 
+load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env")
 load_dotenv()
 
 DEFAULT_MODEL = os.getenv("ADK_MODEL", "gemini-2.5-flash")
 
+_LLM_MODEL = Gemini(
+    model=DEFAULT_MODEL,
+    retry_options=types.HttpRetryOptions(
+        attempts=3,
+        initial_delay=1.0,
+        max_delay=4.0,
+        http_status_codes=[429, 500, 503, 504],
+    ),
+)
+
 agenda_agent = LlmAgent(
     name="gestao_agenda",
-    model=DEFAULT_MODEL,
+    model=_LLM_MODEL,
     description=(
         "Agente especialista responsável exclusivamente por consultar especialistas e "
         "horários disponíveis, verificar convênios aceitos e agendar, remarcar ou "
@@ -41,7 +55,7 @@ agenda_agent = LlmAgent(
 
 triagem_agent = LlmAgent(
     name="triagem_recepcao",
-    model=DEFAULT_MODEL,
+    model=_LLM_MODEL,
     description=(
         "Agente orquestrador de recepção e pré-triagem da Clínica Saúde Integrada. "
         "Recebe o paciente, coleta dados iniciais, aplica guardrail de emergência "
