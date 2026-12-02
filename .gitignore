@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Environment & Secrets
+.env
+
+# Runtime data & ADK local state
+data/agenda_runtime.json
+.adk/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

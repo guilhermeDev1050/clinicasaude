@@ -1,0 +1,19 @@
+[project]
+name = "clinica-saude-integrada"
+version = "0.1.0"
+description = "Núcleo inteligente multiagente de atendimento da Clínica Saúde Integrada utilizando Google ADK."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "google-adk>=2.15.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
