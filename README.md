@@ -4,6 +4,36 @@ Núcleo inteligente de atendimento da **Clínica Saúde Integrada**, desenvolvid
 
 ---
 
+## Diagrama da Arquitetura
+
+O paciente pode conversar pelo terminal ou pela interface web do ADK. As duas opções chegam ao agente de triagem, que mantém os dados na sessão e encaminha as solicitações de agenda ao agente especializado.
+
+```mermaid
+flowchart TD
+    P[Paciente] --> I{Canal de atendimento}
+    I --> CLI[CLI: main.py]
+    I --> WEB[ADK Web]
+    CLI --> RUN[ADK Runner]
+    RUN --> TRI[Agente de Triagem e Recepção]
+    WEB --> TRI
+
+    TRI --> EM{Sinais de emergência?}
+    EM -->|Sim| URG[Orientar pronto-socorro ou SAMU 192]
+    EM -->|Não| INT{Solicitação de agenda?}
+    INT -->|Não| RESP[Responder ou continuar a triagem]
+    INT -->|Sim| AGENDA[Agente de Gestão de Agenda]
+
+    TRI --> MEM[registrar_dados_paciente]
+    MEM --> SESS[(Estado da sessão ADK)]
+
+    AGENDA --> TOOLS[Ferramentas de agenda]
+    TOOLS --> STORE[ClinicStore]
+    STORE <--> JSON[(agenda_runtime.json)]
+    SEED[(clinic_seed.json)] --> STORE
+```
+
+---
+
 ## Como o Sistema Funciona
 
 Em vez de um único agente fazendo tudo, a solução coordena **dois agentes especializados** que compartilham o histórico e o estado da sessão:
