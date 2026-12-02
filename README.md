@@ -1,84 +1,52 @@
-# Clínica Saúde Integrada — Núcleo Inteligente de Atendimento (Google ADK)
+# Clínica Saúde Integrada — Atendimento Virtual Multiagente (Google ADK)
 
-Sistema multiagente desenvolvido em Python com o **Google Agent Development Kit (`google-adk`)** para o atendimento virtual da **Clínica Saúde Integrada**, contemplando pré-triagem segura sem diagnósticos, guardrail de emergência médica, memória de sessão compartilhada e gestão de agenda via ferramentas registradas no ADK.
-
----
-
-## Arquitetura Multiagente
-
-O sistema é estruturado com **dois agentes especializados coordenados** (não monolítico):
-
-```text
-Paciente
-   │
-   ▼
-[triagem_recepcao] (LlmAgent - Orquestrador / root_agent)
-   ├── Ferramentas: registrar_dados_paciente, listar_especialidades_e_convenios
-   ├── Guardrail de Segurança: sinais de alerta -> Pronto-Socorro / SAMU (192)
-   ├── Restrição Clínica: nunca prescreve medicamentos nem fecha diagnósticos
-   │
-   └── transfer_to_agent ──▶ [gestao_agenda] (LlmAgent - Subagente)
-                                 ├── consultar_especialistas(especialidade, convenio) -> list
-                                 ├── agendar_consulta(paciente, medico, data_hora, convenio) -> dict
-                                 ├── cancelar_consulta(protocolo) -> bool
-                                 ├── consultar_agendamento(protocolo) -> dict
-                                 └── listar_especialidades_e_convenios() -> dict
-```
-
-### Responsabilidades dos Agentes
-1. **Agente de Triagem e Recepção (`triagem_recepcao`)**:
-   - Recebe o paciente e coleta nome, sintomas ou especialidade desejada e convênio.
-   - Persiste os dados na memória da sessão (`ToolContext.state`) por meio de `registrar_dados_paciente`.
-   - Aplica o **guardrail de segurança**: ao detectar sintomas graves (dor no peito, falta de ar severa, perda de consciência, sinais de AVC, sangramento intenso), orienta imediatamente a busca por Pronto-Socorro ou SAMU (192) e bloqueia o agendamento ambulatorial.
-   - Possui instrução explícita para **nunca prescrever medicamentos ou fechar diagnósticos**, sugerindo apenas a especialidade médica adequada.
-   - Roteia a conversa para `gestao_agenda` quando o paciente deseja marcar, remarcar, cancelar ou consultar horários.
-
-2. **Agente de Gestão de Agenda (`gestao_agenda`)**:
-   - Consulta especialistas e horários livres compatíveis com o convênio (`consultar_especialistas`).
-   - Valida disponibilidade, registra novas consultas em persistência local (`data/agenda_runtime.json`, inicializada a partir de `data/clinic_seed.json`) e gera protocolo `CSI-2026-XXXX` (`agendar_consulta`).
-   - Em caso de tentativa de agendamento em horário já ocupado ou indisponível, retorna erro tratado com `proximo_horario_disponivel` para o mesmo médico e sugere proativamente essa alternativa ao paciente.
-   - Cancela agendamentos por protocolo (`cancelar_consulta`), liberando o horário de volta na agenda do médico.
-   - Lê os dados da sessão (`{paciente_nome?}`, `{paciente_convenio?}`, `{especialidade_sugerida?}`) sem perguntar novamente o que já foi informado na triagem.
+Núcleo inteligente de atendimento da **Clínica Saúde Integrada**, desenvolvido em Python com o **Google Agent Development Kit (`google-adk`)**. O sistema atua como uma recepção virtual capaz de acolher o paciente, fazer pré-triagem básica sem emitir diagnósticos, identificar emergências médicas, manter os dados do paciente na memória da conversa e consultar, marcar ou cancelar consultas.
 
 ---
 
-## Estrutura do Repositório
+## Como o Sistema Funciona
 
-```text
-.
-├── clinica_saude/
-│   ├── __init__.py          # Exporta root_agent para descoberta do ADK
-│   ├── agent.py             # Definição de triagem_recepcao (root_agent) e gestao_agenda
-│   ├── prompts.py           # System Prompts com guardrails e regras de negócio
-│   ├── database.py          # ClinicStore com persistência JSON, normalização e locks
-│   └── tools.py             # Ferramentas Python registradas como FunctionTools no ADK
-├── data/
-│   └── clinic_seed.json     # Base inicial de especialistas, convênios, horários e protocolos
-├── examples/
-│   └── conversation_logs.md # Exemplos completos de logs de conversa
-├── tests/
-│   ├── test_tools.py        # Testes unitários das ferramentas e regras de agenda
-│   └── test_agents.py       # Testes da hierarquia de agentes, prompts e SessionState
-├── main.py                  # Interface interativa via terminal (loop while + Runner)
-├── pyproject.toml           # Metadados do projeto e configuração do pytest
-├── requirements.txt         # Dependências Python
-└── .env.example             # Modelo de variáveis de ambiente
-```
+Em vez de um único agente fazendo tudo, a solução coordena **dois agentes especializados** que compartilham o histórico e o estado da sessão:
+
+1. **Agente de Triagem e Recepção (`triagem_recepcao`) — Orquestrador**
+   - Recebe o paciente de forma cordial e coleta nome, sintomas ou especialidade desejada e convênio (salvando na memória da sessão via `registrar_dados_paciente`).
+   - **Regra de segurança (emergência):** ao identificar sinais de alerta como dor no peito, falta de ar severa, desmaio, sinais de AVC ou sangramento intenso, orienta imediatamente a ida ao **Pronto-Socorro** ou contato com o **SAMU (192)**, sem realizar agendamento.
+   - **Restrição clínica:** nunca prescreve medicamentos nem fecha diagnósticos médicos, limitando-se a sugerir a especialidade adequada aos sintomas relatados.
+   - Encaminha a conversa para o agente de agenda assim que o paciente quiser marcar, remarcar, cancelar ou consultar horários.
+
+2. **Agente de Gestão de Agenda (`gestao_agenda`) — Especialista em Agenda**
+   - Consulta médicos disponíveis por especialidade e convênio (`consultar_especialistas`) e lista especialidades e convênios atendidos (`listar_especialidades_e_convenios`).
+   - Efetiva agendamentos com código de protocolo no formato `CSI-2026-XXXX` (`agendar_consulta`), salvando as alterações localmente em `data/agenda_runtime.json`.
+   - Quando o paciente escolhe um horário já ocupado ou indisponível, retorna um erro tratado e **sugere proativamente o próximo horário disponível do mesmo médico**.
+   - Cancela consultas pelo código de protocolo (`cancelar_consulta`), devolvendo o horário para a agenda do profissional, e consulta agendamentos existentes (`consultar_agendamento`).
+   - Aproveita os dados já coletados na triagem (nome, convênio e especialidade) sem perguntar tudo de novo.
 
 ---
 
-## Pré-requisitos e Instalação
+## Organização dos Arquivos
 
-1. **Python 3.11+** instalado.
-2. Crie e ative um ambiente virtual:
+- **`clinica_saude/agent.py`**: define os agentes `triagem_recepcao` (orquestrador / `root_agent`) e `gestao_agenda`.
+- **`clinica_saude/prompts.py`**: instruções de sistema com regras de pré-triagem, segurança, proibição de diagnóstico/prescrição e continuidade de contexto.
+- **`clinica_saude/tools.py`**: ferramentas Python registradas no ADK (`consultar_especialistas`, `agendar_consulta`, `cancelar_consulta`, `registrar_dados_paciente`, `consultar_agendamento`, `listar_especialidades_e_convenios`).
+- **`clinica_saude/database.py`**: camada de dados em JSON (`ClinicStore`) com normalização de acentos/apelidos de especialidades e convênios.
+- **`data/clinic_seed.json`**: base inicial de médicos, especialidades, convênios, horários disponíveis e agendamentos de exemplo.
+- **`main.py`**: atendimento interativo pelo terminal.
+- **`tests/`**: testes automatizados das ferramentas e da estrutura dos agentes (`test_tools.py` e `test_agents.py`).
+- **`examples/conversation_logs.md`**: exemplos completos de conversas e respostas do sistema.
 
-```bash
+---
+
+## Instalação e Configuração
+
+1. Certifique-se de ter **Python 3.11 ou superior** instalado.
+2. Crie e ative o ambiente virtual:
+
+```powershell
 python -m venv .venv
-# Windows (PowerShell)
 .venv\Scripts\Activate.ps1
-# Linux / macOS
-source .venv/bin/activate
 ```
+
+*(No Linux/macOS, use `source .venv/bin/activate`.)*
 
 3. Instale as dependências:
 
@@ -86,7 +54,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-4. Configure a chave da API Gemini criando um arquivo `.env` na raiz (baseado em `.env.example`):
+4. Crie o arquivo `.env` a partir do `.env.example` e informe sua chave da API do Google Gemini:
 
 ```env
 GOOGLE_API_KEY=sua_chave_api_gemini_aqui
@@ -97,64 +65,57 @@ ADK_MODEL=gemini-2.5-flash
 
 ## Como Executar
 
-### Opção 1: Via Terminal (CLI interativo)
-
-Execute o loop interativo usando o `Runner` e `InMemorySessionService` do ADK:
+### 1. Pelo Terminal
 
 ```bash
 python main.py
 ```
 
-Para visualizar em tempo real as chamadas de ferramentas e transferências entre agentes, utilize `--debug`:
+Se quiser acompanhar nos bastidores quais ferramentas estão sendo chamadas e quando acontece a troca entre os agentes, execute com `--detalhes`:
 
 ```bash
-python main.py --debug
+python main.py --detalhes
 ```
 
-Comandos disponíveis dentro do CLI:
+Durante a conversa no terminal, você pode usar:
 - `sair`: encerra o atendimento.
-- `/estado`: exibe os dados salvos atualmente na memória da sessão (`session.state`).
-- `/nova`: inicia uma nova sessão limpa.
-- `/resetar-agenda`: restaura a agenda para o estado inicial de `data/clinic_seed.json`.
+- `/estado`: mostra os dados do paciente salvos na memória da sessão atual.
+- `/nova`: inicia uma nova conversa com memória limpa.
+- `/reiniciar-agenda`: restaura os horários e agendamentos para o estado inicial de `data/clinic_seed.json`.
 
-### Opção 2: Via Interface Web Nativa do ADK (`adk web`)
+### 2. Pela Interface Web do ADK
 
-Na raiz do repositório, execute:
+Na pasta raiz do projeto, execute:
 
 ```bash
 adk web
 ```
 
-Acesse o endereço exibido no terminal (por padrão `http://127.0.0.1:8000`), selecione o agente **`clinica_saude`** e acompanhe os eventos de diálogo, memória de sessão e transferências entre `triagem_recepcao` e `gestao_agenda`.
+Abra o endereço exibido no terminal (normalmente `http://127.0.0.1:8000`) e selecione **`clinica_saude`** para conversar pela interface gráfica e acompanhar os eventos da sessão.
 
 ---
 
-## Executando os Testes Automatizados
+## Executando os Testes
+
+Para rodar os testes automatizados (não exige chave de API):
 
 ```bash
 pytest -v
 ```
 
-Os testes cobrem:
-- Filtragem de especialistas por especialidade (incluindo acentos e apelidos como `"clínico geral"`) e convênio;
-- Confirmação de agendamento com remoção do horário e geração de protocolo;
-- Retorno de erro tratado e sugestão do próximo horário disponível em conflito de agenda;
-- Cancelamento por protocolo (`bool`) com liberação do horário na agenda;
-- Arquitetura não monolítica (`triagem_recepcao` -> `gestao_agenda`), separação de ferramentas, guardrails nos prompts, compatibilidade com `AgentLoader` (`adk web`) e injeção de `SessionState`.
+Os testes validam busca de especialistas por convênio e especialidade, geração de protocolo no agendamento, sugestão de próximo horário em conflitos, liberação de horário no cancelamento, separação de ferramentas, regras de segurança nos prompts, descoberta pelo `adk web` e injeção de memória da sessão.
 
 ---
 
-## Exemplos de Logs de Conversa
+## Exemplos de Conversa
 
-Consulte os cenários completos (triagem + agendamento com memória compartilhada, conflito de horário ocupado, guardrail de emergência médica e cancelamento por protocolo) em [examples/conversation_logs.md](examples/conversation_logs.md).
-
-Trecho resumido do fluxo de conflito de horário e confirmação:
+Os diálogos completos estão em [examples/conversation_logs.md](examples/conversation_logs.md). Abaixo está um exemplo resumido de conflito de horário seguido de confirmação:
 
 ```text
 Você: Quero com a Dra. Helena Vasconcelos no dia 2026-12-02 às 08:30.
-[gestao_agenda] O horário 2026-12-02 08:30 com a Dra. Helena Vasconcelos já está ocupado.
-O próximo horário disponível com ela é 2026-12-02 às 09:00. Deseja que eu confirme para 2026-12-02 09:00?
+Gestão de Agenda: O horário 2026-12-02 08:30 com a Dra. Helena Vasconcelos já está ocupado.
+O próximo horário disponível com ela é 2026-12-02 às 09:00. Deseja confirmar para 2026-12-02 09:00?
 
 Você: Pode confirmar às 09:00!
-[gestao_agenda] Consulta confirmada! Protocolo: CSI-2026-0003 | Dra. Helena Vasconcelos (Cardiologia) | 2026-12-02 09:00 | Unimed.
+Gestão de Agenda: Consulta confirmada! Protocolo CSI-2026-0003 | Dra. Helena Vasconcelos (Cardiologia) | 2026-12-02 09:00 | Unimed.
 ```

@@ -1,4 +1,4 @@
-"""Interface interativa de terminal (CLI) para a Clínica Saúde Integrada."""
+"""Interface interativa no terminal para atendimento da Clínica Saúde Integrada."""
 
 from __future__ import annotations
 
@@ -15,135 +15,163 @@ from google.genai import types
 from clinica_saude.agent import root_agent
 from clinica_saude.database import get_store
 
-APP_NAME = "clinica_saude_integrada"
-DEFAULT_USER_ID = "paciente_cli"
+NOME_APLICACAO = "clinica_saude_integrada"
+USUARIO_PADRAO = "paciente_terminal"
+
+NOMES_EXIBICAO_AGENTES: dict[str, str] = {
+    "triagem_recepcao": "Recepção e Triagem",
+    "gestao_agenda": "Gestão de Agenda",
+}
 
 
-def _extract_text(content: types.Content | None) -> str:
-    if not content or not content.parts:
+def _rotulo_agente(autor: str) -> str:
+    return NOMES_EXIBICAO_AGENTES.get(autor, autor)
+
+
+def _extrair_texto(conteudo: types.Content | None) -> str:
+    if not conteudo or not conteudo.parts:
         return ""
-    texts = [part.text for part in content.parts if getattr(part, "text", None)]
-    return "\n".join(texts).strip()
+    textos = [parte.text for parte in conteudo.parts if getattr(parte, "text", None)]
+    return "\n".join(textos).strip()
 
 
-async def _send_turn(
+def _exibir_estado_sessao(estado: dict) -> None:
+    campos = [
+        ("Nome do paciente", estado.get("paciente_nome") or "Não informado"),
+        ("Convênio", estado.get("paciente_convenio") or "Não informado"),
+        ("Sintomas relatados", estado.get("sintomas_relatados") or "Não informados"),
+        ("Especialidade", estado.get("especialidade_sugerida") or "Não definida"),
+        ("Último protocolo", estado.get("ultimo_protocolo") or "Nenhum"),
+    ]
+    print("\n--- Dados salvos nesta conversa ---")
+    for rotulo, valor in campos:
+        print(f"  {rotulo}: {valor}")
+    print("-----------------------------------\n")
+
+
+async def _enviar_mensagem(
     runner: Runner,
-    user_id: str,
-    session_id: str,
-    user_message: str,
-    debug: bool = False,
+    id_usuario: str,
+    id_sessao: str,
+    mensagem_usuario: str,
+    mostrar_detalhes: bool = False,
 ) -> None:
-    content = types.Content(
+    conteudo = types.Content(
         role="user",
-        parts=[types.Part.from_text(text=user_message)],
+        parts=[types.Part.from_text(text=mensagem_usuario)],
     )
-    async for event in runner.run_async(
-        user_id=user_id,
-        session_id=session_id,
-        new_message=content,
+    async for evento in runner.run_async(
+        user_id=id_usuario,
+        session_id=id_sessao,
+        new_message=conteudo,
     ):
-        if debug:
-            for call in event.get_function_calls():
-                print(f"  [debug][{event.author}] -> tool {call.name}({call.args})")
-            for resp in event.get_function_responses():
-                print(f"  [debug][{event.author}] <- result {resp.name}: {resp.response}")
+        rotulo = _rotulo_agente(evento.author)
+        if mostrar_detalhes:
+            for chamada in evento.get_function_calls():
+                print(f"  [detalhes][{rotulo}] -> chamando {chamada.name}({chamada.args})")
+            for resposta in evento.get_function_responses():
+                print(f"  [detalhes][{rotulo}] <- retorno de {resposta.name}: {resposta.response}")
 
-        if event.is_final_response():
-            text = _extract_text(event.content)
-            if text:
-                print(f"\n[{event.author}] {text}\n")
+        if evento.is_final_response():
+            texto = _extrair_texto(evento.content)
+            if texto:
+                print(f"\n{rotulo}: {texto}\n")
 
 
-async def run_cli(debug: bool = False) -> None:
-    """Executa o loop interativo de atendimento no terminal."""
+async def executar_atendimento(mostrar_detalhes: bool = False) -> None:
+    """Executa o loop interativo de atendimento ao paciente no terminal."""
     load_dotenv()
 
     if not os.getenv("GOOGLE_API_KEY") and not os.getenv("GEMINI_API_KEY"):
         print(
-            "ERRO: Variável de ambiente GOOGLE_API_KEY (ou GEMINI_API_KEY) não configurada.\n"
-            "Crie um arquivo .env a partir de .env.example e informe sua chave da API Gemini."
+            "ERRO: Chave de API não configurada (GOOGLE_API_KEY ou GEMINI_API_KEY).\n"
+            "Crie um arquivo .env baseado no .env.example e informe sua chave do Gemini."
         )
         return
 
-    session_service = InMemorySessionService()
+    servico_sessao = InMemorySessionService()
     runner = Runner(
         agent=root_agent,
-        app_name=APP_NAME,
-        session_service=session_service,
+        app_name=NOME_APLICACAO,
+        session_service=servico_sessao,
     )
 
-    session_id = str(uuid.uuid4())
-    await session_service.create_session(
-        app_name=APP_NAME,
-        user_id=DEFAULT_USER_ID,
-        session_id=session_id,
+    id_sessao = str(uuid.uuid4())
+    await servico_sessao.create_session(
+        app_name=NOME_APLICACAO,
+        user_id=USUARIO_PADRAO,
+        session_id=id_sessao,
     )
 
     print("=" * 68)
-    print("  Clínica Saúde Integrada — Núcleo Inteligente de Atendimento (ADK)")
+    print("  Clínica Saúde Integrada — Atendimento Virtual")
     print("=" * 68)
-    print("Comandos: 'sair' para encerrar | '/estado' memória da sessão")
-    print("          '/nova' nova sessão    | '/resetar-agenda' restaura seed\n")
+    print("Comandos: 'sair' para encerrar | '/estado' dados da conversa")
+    print("          '/nova' nova conversa  | '/reiniciar-agenda' restaura horários\n")
+    print("Recepção e Triagem: Olá! Seja bem-vindo(a) à Clínica Saúde Integrada. Como posso ajudar você hoje?\n")
 
     while True:
         try:
-            user_input = input("Você: ").strip()
+            entrada = input("Você: ").strip()
         except (EOFError, KeyboardInterrupt):
-            print("\nEncerrando atendimento. Cuide-se!")
+            print("\nAtendimento encerrado. A Clínica Saúde Integrada deseja saúde e bem-estar!")
             break
 
-        if not user_input:
+        if not entrada:
             continue
 
-        cmd = user_input.lower()
-        if cmd in {"sair", "exit", "quit"}:
+        comando = entrada.lower()
+        if comando in {"sair", "exit", "quit"}:
             print("Atendimento encerrado. A Clínica Saúde Integrada agradece o contato!")
             break
 
-        if cmd == "/estado":
-            session = await session_service.get_session(
-                app_name=APP_NAME,
-                user_id=DEFAULT_USER_ID,
-                session_id=session_id,
+        if comando == "/estado":
+            sessao = await servico_sessao.get_session(
+                app_name=NOME_APLICACAO,
+                user_id=USUARIO_PADRAO,
+                session_id=id_sessao,
             )
-            print(f"\n[Sessão {session_id[:8]}] Estado atual: {dict(session.state)}\n")
+            _exibir_estado_sessao(dict(sessao.state))
             continue
 
-        if cmd == "/nova":
-            session_id = str(uuid.uuid4())
-            await session_service.create_session(
-                app_name=APP_NAME,
-                user_id=DEFAULT_USER_ID,
-                session_id=session_id,
+        if comando == "/nova":
+            id_sessao = str(uuid.uuid4())
+            await servico_sessao.create_session(
+                app_name=NOME_APLICACAO,
+                user_id=USUARIO_PADRAO,
+                session_id=id_sessao,
             )
-            print("\n[Sistema] Nova sessão iniciada com memória limpa.\n")
+            print("\n[Sistema] Nova conversa iniciada.\n")
+            print("Recepção e Triagem: Olá! Como posso ajudar você neste novo atendimento?\n")
             continue
 
-        if cmd == "/resetar-agenda":
+        if comando in {"/reiniciar-agenda", "/resetar-agenda"}:
             get_store().reset()
-            print("\n[Sistema] Agenda restaurada para os dados iniciais de clinic_seed.json.\n")
+            print("\n[Sistema] Agenda restaurada para os horários iniciais da clínica.\n")
             continue
 
-        await _send_turn(
+        await _enviar_mensagem(
             runner=runner,
-            user_id=DEFAULT_USER_ID,
-            session_id=session_id,
-            user_message=user_input,
-            debug=debug,
+            id_usuario=USUARIO_PADRAO,
+            id_sessao=id_sessao,
+            mensagem_usuario=entrada,
+            mostrar_detalhes=mostrar_detalhes,
         )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="CLI interativo da Clínica Saúde Integrada usando Google ADK."
+        description="Atendimento virtual no terminal da Clínica Saúde Integrada."
     )
     parser.add_argument(
+        "--detalhes",
         "--debug",
+        dest="mostrar_detalhes",
         action="store_true",
-        help="Exibe chamadas de ferramentas e transferências entre agentes.",
+        help="Mostra as chamadas de ferramentas e trocas entre os agentes.",
     )
     args = parser.parse_args()
-    asyncio.run(run_cli(debug=args.debug))
+    asyncio.run(executar_atendimento(mostrar_detalhes=args.mostrar_detalhes))
 
 
 if __name__ == "__main__":
